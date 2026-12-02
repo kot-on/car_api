@@ -1,0 +1,8 @@
+# Зависимости ноутбука с обучением модели (notebooks/01_train_resnet18.ipynb)
+torch>=2.1
+torchvision>=0.16
+pillow>=10.0
+numpy>=1.26
+matplotlib>=3.8
+scikit-learn>=1.3
+jupyter>=1.0

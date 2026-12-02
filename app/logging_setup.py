@@ -34,7 +34,7 @@ class JsonFormatter(logging.Formatter):
 def setup_logging() -> logging.Logger:
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
-    logger = logging.getLogger("dogapi")
+    logger = logging.getLogger("carapi")
     logger.handlers = [handler]
     logger.setLevel(LOG_LEVEL)
     logger.propagate = False

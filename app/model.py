@@ -1,4 +1,8 @@
-"""Работа с моделью: загрузка чекпоинта, предобработка и предсказание."""
+"""Работа с моделью: загрузка чекпоинта, предобработка и предсказание.
+
+Параметры предобработки (IMG_SIZE, MEAN, STD) должны совпадать с обучением
+(см. notebooks/01_train_resnet18.ipynb).
+"""
 from __future__ import annotations
 
 import json
@@ -12,10 +16,12 @@ from torchvision import models, transforms
 from app.config import CLASS_NAMES_PATH, MODEL_PATH
 from app.logging_setup import log
 
-IMG_SIZE = 128
+IMG_SIZE = 256
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
-MODEL_VERSION = "resnet18-finetuned-v1"
+CHANNELS = 3
+MODEL_NAME = "resnet18"
+MODEL_VERSION = "resnet18-finetuned-v2"
 
 _transform = transforms.Compose(
     [
@@ -27,7 +33,11 @@ _transform = transforms.Compose(
 
 
 def preprocess(image: Image.Image) -> torch.Tensor:
-    """Предобработка одной картинки -> тензор [1, 3, H, W]."""
+    """Предобработка одной картинки -> тензор [1, 3, H, W].
+
+    Ровно те же шаги, что и в валидационном трансформе при обучении:
+    RGB -> Resize(IMG_SIZE, IMG_SIZE) -> ToTensor -> Normalize(MEAN, STD).
+    """
     return _transform(image.convert("RGB")).unsqueeze(0)
 
 
@@ -35,12 +45,12 @@ def _load_class_names(model_path: Path, n_classes: int) -> List[str]:
     """Названия классов: class_names.json рядом с моделью (или CLASS_NAMES_PATH).
 
     Порядок должен совпадать с порядком классов при обучении
-    (например, train_dataset.classes из ImageFolder).
+    (в ноутбуке это sorted(classes)).
     """
     path = CLASS_NAMES_PATH or model_path.with_name("class_names.json")
     if path.exists():
         names = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(names, dict):  # поддержка {"0": "beagle", ...}
+        if isinstance(names, dict):  # поддержка {"0": "Audi_R8", ...}
             names = [names[str(i)] for i in range(len(names))]
         names = [str(n) for n in names]
         if len(names) != n_classes:
@@ -61,7 +71,7 @@ def load_model(
     """Загружает веса ResNet18.
 
     Поддерживаются два формата файла:
-      1) обычный state_dict (как у вас), голова fc = Sequential(Dropout, Linear)
+      1) обычный state_dict, голова fc = Sequential(Dropout, Linear)
          или одиночный Linear (определяется по ключам);
       2) словарь {"class_names": [...], "model_state": state_dict}.
     """
@@ -104,6 +114,7 @@ def predict_top_k(
     image: Image.Image,
     top_k: int = 3,
 ) -> List[Tuple[str, float]]:
+    """Возвращает top-k пар (класс, вероятность), по убыванию вероятности."""
     top_k = max(1, min(int(top_k), len(class_names)))
     tensor = preprocess(image)
 

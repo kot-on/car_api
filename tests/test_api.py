@@ -5,6 +5,7 @@ import jwt
 from PIL import Image
 
 from app import config, ratelimit
+from app.model import IMG_SIZE, MODEL_VERSION
 
 
 def png_bytes(size=(64, 64), color=(120, 80, 40)) -> bytes:
@@ -75,7 +76,25 @@ def test_expired_token_401(client):
 def test_classes(client, auth):
     r = client.get("/classes", headers=auth)
     assert r.status_code == 200
-    assert r.json() == {"classes": ["beagle", "boxer", "pug"], "count": 3}
+    assert r.json() == {"classes": ["Audi_R8", "BMW_M5", "Porsche_911"], "count": 3}
+
+
+# ----- /info -----
+def test_info(client):
+    r = client.get("/info")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["classes"] == ["Audi_R8", "BMW_M5", "Porsche_911"]
+    assert body["num_classes"] == 3
+    assert body["task"] == "image-classification"
+    assert body["target"] == "class"
+    assert body["input"]["width"] == IMG_SIZE
+    assert body["input"]["height"] == IMG_SIZE
+    assert body["input"]["channels"] == 3
+    assert body["input"]["max_size_mb"] == config.MAX_UPLOAD_MB
+    assert body["model"]["version"] == MODEL_VERSION
+    assert body["top_k_default"] == config.TOP_K_DEFAULT
+
 
 
 # ----- /predict -----
@@ -146,5 +165,27 @@ def test_model_not_loaded_503(client, auth, monkeypatch):
     from app.main import state
     monkeypatch.delitem(state, "model")
     assert_error(client.get("/classes", headers=auth), 503)
+    assert_error(client.get("/info"), 503)
     assert_error(post_predict(client, auth, png_bytes()), 503)
     assert client.get("/health").json() == {"status": "ok", "model_loaded": False}
+
+
+def test_unexpected_error_500_without_traceback(monkeypatch):
+    """Любое необработанное исключение -> 500 в едином формате, без трассировки."""
+    from fastapi.testclient import TestClient
+
+    import app.main as main
+    from app.main import app
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("секретная внутренняя деталь")
+
+    monkeypatch.setattr(main, "predict_top_k", boom)
+    with TestClient(app, raise_server_exceptions=False) as c:
+        token = c.post("/auth/token",
+                       data={"username": "tester", "password": "secret"}).json()["access_token"]
+        r = c.post("/predict", headers={"Authorization": f"Bearer {token}"},
+                   files={"file": ("a.png", png_bytes(), "image/png")})
+    assert_error(r, 500)
+    assert "Traceback" not in r.text
+    assert "секретная внутренняя деталь" not in r.text

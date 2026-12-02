@@ -1,5 +1,7 @@
-"""FastAPI-сервис классификации пород собак.
+"""FastAPI-сервис классификации моделей автомобилей.
+
 Запуск: python -m app.main   или   uvicorn app.main:app --reload
+Документация: http://127.0.0.1:8000/docs
 """
 from __future__ import annotations
 
@@ -10,22 +12,40 @@ from contextlib import asynccontextmanager
 from typing import Any, Dict
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import config
 from app.auth import authenticate, create_token, require_user
 from app.errors import register_error_handlers
 from app.logging_setup import log
-from app.model import MODEL_VERSION, load_model, predict_top_k
+from app.model import (
+    CHANNELS,
+    IMG_SIZE,
+    MODEL_NAME,
+    MODEL_VERSION,
+    load_model,
+    predict_top_k,
+)
 from app.ratelimit import limit_by_ip
 
 state: Dict[str, Any] = {}
 
+DESCRIPTION = """
+Сервис классификации моделей автомобилей по фотографии.
+
+* `GET /info` — какие классы знает модель и какой вход она ждёт (без авторизации);
+* `POST /predict` — предсказание по файлу изображения (нужен JWT).
+
+Токен выдаёт `POST /auth/token` (логин и пароль задаются переменными окружения).
+"""
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    """Модель загружается один раз при старте приложения, а не на каждый запрос."""
     if not config.JWT_SECRET_FROM_ENV:
         log.warning("JWT_SECRET не задан: используется случайный секрет",
                     extra={"event": "config"})
@@ -44,7 +64,18 @@ async def lifespan(_: FastAPI):
     state.clear()
 
 
-app = FastAPI(title="Car Api", version=config.API_VERSION, lifespan=lifespan)
+app = FastAPI(
+    title="Car Model Classification API",
+    description=DESCRIPTION,
+    version=config.API_VERSION,
+    lifespan=lifespan,
+    openapi_tags=[
+        {"name": "service", "description": "Служебные эндпоинты"},
+        {"name": "auth", "description": "Авторизация"},
+        {"name": "model", "description": "Информация о модели"},
+        {"name": "predict", "description": "Предсказание"},
+    ],
+)
 register_error_handlers(app)
 
 
@@ -82,8 +113,8 @@ class TokenResponse(BaseModel):
 
 
 class Prediction(BaseModel):
-    label: str
-    probability: float
+    label: str = Field(description="название класса")
+    probability: float = Field(description="вероятность класса, 0..1")
 
 
 class PredictResponse(BaseModel):
@@ -94,24 +125,54 @@ class PredictResponse(BaseModel):
     elapsed_ms: float
 
 
+class InputInfo(BaseModel):
+    type: str = "image"
+    width: int
+    height: int
+    channels: int
+    formats: list[str]
+    max_size_mb: int
+
+
+class ModelInfo(BaseModel):
+    name: str
+    version: str
+
+
+class InfoResponse(BaseModel):
+    task: str
+    target: str
+    classes: list[str]
+    num_classes: int
+    input: InputInfo
+    model: ModelInfo
+    top_k_default: int
+
+
 def _require_model() -> None:
     if "model" not in state:
         raise HTTPException(status_code=503, detail="модель не загружена")
 
 
 # ---------- эндпоинты ----------
-@app.get("/health")
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse(url="/docs")
+
+
+@app.get("/health", tags=["service"], summary="Проверка живости сервиса")
 def health() -> Dict[str, Any]:
     """Открытый эндпоинт: сервис жив, модель загружена или нет."""
     return {"status": "ok", "model_loaded": "model" in state}
 
 
-@app.get("/version")
+@app.get("/version", tags=["service"], summary="Версии API и модели")
 def version() -> Dict[str, str]:
     return {"api_version": config.API_VERSION, "model_version": MODEL_VERSION}
 
 
-@app.post("/auth/token", response_model=TokenResponse)
+@app.post("/auth/token", response_model=TokenResponse, tags=["auth"],
+          summary="Получить JWT по логину и паролю")
 def token(
     request: Request,
     form: OAuth2PasswordRequestForm = Depends(),
@@ -129,18 +190,44 @@ def token(
     return TokenResponse(access_token=access_token, expires_in=expires_in)
 
 
-@app.get("/classes")
+@app.get("/info", response_model=InfoResponse, tags=["model"],
+         summary="Классы модели и формат входа")
+def info() -> InfoResponse:
+    """Классы (целевая переменная) и размер входа модели. Авторизация не нужна."""
+    _require_model()
+    classes = state["class_names"]
+    return InfoResponse(
+        task="image-classification",
+        target="class",
+        classes=classes,
+        num_classes=len(classes),
+        input=InputInfo(
+            type="image",
+            width=IMG_SIZE,
+            height=IMG_SIZE,
+            channels=CHANNELS,
+            formats=["jpeg", "png", "webp", "bmp"],
+            max_size_mb=config.MAX_UPLOAD_MB,
+        ),
+        model=ModelInfo(name=MODEL_NAME, version=MODEL_VERSION),
+        top_k_default=config.TOP_K_DEFAULT,
+    )
+
+
+@app.get("/classes", tags=["model"], summary="Список классов (алиас /info)")
 def classes(user: str = Depends(require_user)) -> Dict[str, Any]:
     _require_model()
     return {"classes": state["class_names"], "count": len(state["class_names"])}
 
 
-@app.post("/predict", response_model=PredictResponse)
+@app.post("/predict", response_model=PredictResponse, tags=["predict"],
+          summary="Предсказать модель автомобиля по фото")
 def predict(
-    file: UploadFile = File(...),
-    top_k: int = 3,
+    file: UploadFile = File(..., description="изображение: jpeg, png, webp, bmp"),
+    top_k: int = config.TOP_K_DEFAULT,
     user: str = Depends(require_user),
 ) -> PredictResponse:
+    """Возвращает предсказанный класс, уверенность и top-k."""
     start = time.perf_counter()
     _require_model()
 

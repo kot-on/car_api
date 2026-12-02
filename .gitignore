@@ -1,5 +1,21 @@
+# окружение и секреты
 .env
-__pycache__/
-*.pyc
 .venv/
+
+# python
+__pycache__/
+*.py[cod]
 .pytest_cache/
+.pytest-tmp/
+tests/_tmp/
+
+# временные файлы
+.tmp*/
+.pip-cache/
+.wheels/
+*.log
+
+# данные и модели, которых нет в репозитории
+data/
+*.pt
+!resnet18-finetuned-v2.pt

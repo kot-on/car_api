@@ -1,0 +1,10 @@
+# Настройки Streamlit-приложения (читаются при запуске из корня проекта).
+[browser]
+gatherUsageStats = false
+
+[theme]
+primaryColor = "#E63946"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F5F7"
+textColor = "#1A1A1A"
+font = "sans serif"

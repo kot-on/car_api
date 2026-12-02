@@ -1,15 +1,18 @@
 """Общие фикстуры. Для тестов создаётся маленький чекпоинт со случайными весами."""
 import json
 import os
-import tempfile
 from pathlib import Path
 
 import pytest
 import torch
 from torchvision import models
 
-CLASSES = ["beagle", "boxer", "pug"]
-_tmp = Path(tempfile.mkdtemp())
+CLASSES = ["Audi_R8", "BMW_M5", "Porsche_911"]
+
+# каталог для тестового чекпоинта: переменная окружения или tests/_tmp.
+# (не tempfile.mkdtemp: в некоторых окружениях системный TMP недоступен на запись)
+_tmp = Path(os.getenv("PYTEST_TMP_DIR") or Path(__file__).resolve().parent / "_tmp")
+_tmp.mkdir(parents=True, exist_ok=True)
 CKPT = _tmp / "test_model.pt"
 
 # переменные окружения нужно задать ДО импорта app
