@@ -1,4 +1,4 @@
-# Dog Breed API
+# Car API
 
 REST-сервис классификации пород собак (FastAPI + PyTorch, ResNet18).
 Модель загружается один раз при старте, на запросе выполняется только инференс.
@@ -18,7 +18,7 @@ pip install -r requirements.txt
 Задайте переменные окружения (см. `.env.example`) и запустите:
 
 ```powershell
-$env:JWT_SECRET = "длинная_случайная_строка"
+$env:API_USER = "длинная_случайная_строка"
 $env:API_PASSWORD = "мой_пароль"
 python -m app.main
 ```
@@ -105,6 +105,3 @@ docker build -t dog-api .
 docker run -p 8000:8000 -e JWT_SECRET=... -e API_PASSWORD=... -v ./resnet18_finetuned.pt:/srv/resnet18_finetuned.pt dog-api
 ```
 
-## Важно
-
-Параметры предобработки в `app/model.py` (`IMG_SIZE`, `MEAN`, `STD`) должны совпадать с обучением.
