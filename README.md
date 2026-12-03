@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 # Car Model Classification API
+=======
+# Car API
+>>>>>>> 164754695bb02a6b7a1d2362d0b568d5df8ac63e
 
 Классификация моделей автомобилей по фотографии: обученная нейросеть (PyTorch, ResNet18)
 доступна по HTTP API, пользователь работает с ней через веб-приложение на Streamlit.
@@ -162,9 +166,15 @@ Mercedes-AMG GT — самый маленький класс (147 изображ
 ### 5.1. Установка
 
 ```powershell
+<<<<<<< HEAD
 cd car_api
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ui.txt
+=======
+$env:API_USER = "длинная_случайная_строка"
+$env:API_PASSWORD = "мой_пароль"
+python -m app.main
+>>>>>>> 164754695bb02a6b7a1d2362d0b568d5df8ac63e
 ```
 
 > **Активировать venv не нужно.** Если PowerShell блокирует `Activate.ps1`
@@ -376,6 +386,7 @@ $env:API_URL = "http://127.0.0.1:8000"
 .venv\Scripts\python.exe -m pytest -q
 ```
 
+<<<<<<< HEAD
 26 тестов: открытые эндпоинты, JWT (нет токена, битый, просроченный), `/info`,
 `/predict` (успех, top-k, пустой/битый/слишком большой файл, отсутствие файла),
 единый формат ошибок, 429, 503, 500 без трассировки, загрузка чекпоинтов разных форматов.
@@ -444,3 +455,5 @@ car_api/
   вынести модель в отдельный воркер или использовать ONNX Runtime.
 * Лимиты запросов хранятся в памяти процесса — для нескольких реплик нужен Redis.
 * Добавить метрики Prometheus и CI (GitHub Actions) с прогоном тестов и линтера.
+=======
+>>>>>>> 164754695bb02a6b7a1d2362d0b568d5df8ac63e
